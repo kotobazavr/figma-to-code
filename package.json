@@ -1,0 +1,36 @@
+{
+  "name": "figma-to-component-gen",
+  "version": "1.0.0",
+  "description": "Multi-agent pipeline: UI description → production-ready React component",
+  "type": "commonjs",
+  "bin": {
+    "figma-to-component-gen": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx src/cli.ts",
+    "api:dev": "tsx src/api/server.ts",
+    "api": "node dist/api/server.js",
+    "start": "node dist/cli.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "generate:credit-card": "tsx src/cli.ts generate \"Credit card payment form. Fields: card number (16 digits, auto-formatted as groups of 4, Luhn validation), cardholder full name, expiry date (MM/YY, past-date check), CCV code (3 digits, 4 for Amex). Live card brand detection: Visa, Mastercard, Amex — show matching brand icon. Inline validation errors per field on blur and on submit. Loading spinner inside submit button during processing. Server-side error banner for declined cards. Fully accessible: aria-invalid, aria-describedby, autocomplete attributes.\" --figma-url \"https://www.figma.com/design/4c71qW0IM8CWfRM5BaE0cr/CreditCardForm?node-id=0-2&t=bZ0i7mz5Vm10bRZT-0\" --pretty --files-dir ./sample/CreditCardForm-generated"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "chalk": "^4.1.2",
+    "commander": "^12.0.0",
+    "dotenv": "^16.4.5",
+    "fastify": "^4.26.2",
+    "ora": "^5.4.1",
+    "zod": "^3.22.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.5",
+    "@vitest/coverage-v8": "^2.1.9",
+    "tsx": "^4.7.1",
+    "typescript": "^5.3.3",
+    "vitest": "^2.1.9"
+  }
+}

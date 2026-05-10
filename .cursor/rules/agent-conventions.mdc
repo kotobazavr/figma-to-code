@@ -1,0 +1,123 @@
+---
+description: Conventions for agent files in the figma-to-component-gen pipeline
+globs: src/agents/**/*.ts
+alwaysApply: false
+---
+
+# Agent File Conventions
+
+Every agent in `src/agents/` must follow this structure:
+
+## Required export
+
+Each agent file exports exactly **one public value** — a singleton instance of a private
+class that extends `PipelineStage<Input, Output>` from `src/pipeline/pipeline-stage.ts`:
+
+```typescript
+// ✅ correct — private class, exported singleton instance
+import { PipelineStage } from '../pipeline/pipeline-stage';
+
+class ParserStageImpl extends PipelineStage<ParserInput, ParserOutput> {
+  readonly id = 'parser' as const;
+  constructor() { super('parser'); }
+
+  protected startMessage(_input: ParserInput): string { return 'Parsing…'; }
+  protected doneMessage(result: ParserOutput): string { return `Parsed: ${result.component.name}`; }
+
+  protected async execute(input: ParserInput): Promise<StageOutput<ParserOutput>> {
+    const raw = await callWithTool<ParserOutput>({ ... });
+    return stageSuccess(ParserOutputSchema.parse(raw));
+  }
+}
+
+export const runParserAgent = new ParserStageImpl();
+
+// ❌ wrong — plain async function loses progress/logging/error-wrapping from the base class
+export const runParserAgent: Stage<ParserInput, ParserOutput> = async (input) => { ... };
+
+// ❌ wrong — named function export
+export async function runParserAgent(input: ParserInput): Promise<StageOutput<ParserOutput>>
+
+// ❌ wrong — never export helpers or constants
+export const SYSTEM_PROMPT = ...
+export function buildUserMessage() ...
+```
+
+## Calling a stage
+
+The orchestrator calls `.run(input, onProgress)` — never the class directly:
+
+```typescript
+// ✅
+const parserOutput = (await runParserAgent.run(parserInput, onProgress)).result;
+
+// ❌ — instances are not callable
+const parserOutput = await runParserAgent(parserInput);
+```
+
+## Dedicated input type — never import another stage's output
+
+Each agent takes its own dedicated input type from `src/utils/schemas.ts`.
+Cross-stage data assembly lives in `src/pipeline/mappers.ts`.
+
+```typescript
+// ✅ — agent only knows its own input
+import { type GapAnalystInput, type GapAnalysisOutput } from '../utils/schemas';
+
+// ❌ — never import another stage's output type into an agent
+import { type ParserOutput } from '../utils/schemas';
+```
+
+## Calling Claude
+
+Always use `callWithTool` from `../utils/llm` — never `client.messages.create` directly.
+
+```typescript
+// ✅
+const raw = await callWithTool<MyOutput>({ systemPrompt, userMessage, tool });
+return stageSuccess(MyOutputSchema.parse(raw));
+
+// ❌
+const res = await client.messages.create({ ... });
+```
+
+## Wrap the result in stageSuccess / stageFailure
+
+Import from `../utils/stage` and always wrap the Zod-parsed output:
+
+```typescript
+import { type StageOutput, stageSuccess } from '../utils/stage';
+
+// ✅
+return stageSuccess(MyOutputSchema.parse(rawOutput));
+
+// for stages with soft issues (e.g. validator's hallucination warnings):
+return stageSuccess(result, ['--hallucinated-token-name']);
+
+// ❌ — never return raw parsed output
+return MyOutputSchema.parse(rawOutput);
+```
+
+## tool input_schema casting
+
+The Anthropic SDK requires a specific cast on `input_schema`:
+
+```typescript
+tool: {
+  name: TOOL_NAME,
+  description: '...',
+  input_schema: {
+    type: 'object',
+    ...zodToJsonSchema(MySchema),
+  } as { type: 'object'; properties: Record<string, unknown>; required?: string[] },
+}
+```
+
+## System prompt injection
+
+Inject design-system context via the helpers — never copy-paste token lists:
+
+```typescript
+import { formatTokensForPrompt } from '../design-system/tokens';
+import { formatComponentsForPrompt } from '../design-system/components';
+```

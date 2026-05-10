@@ -1,0 +1,64 @@
+---
+description: TypeScript patterns and strict-mode rules for figma-to-component-gen
+globs: src/**/*.ts
+alwaysApply: false
+---
+
+# TypeScript Patterns
+
+## No implicit any
+
+```typescript
+// ❌
+function process(data) { ... }
+
+// ✅
+function process(data: ParserOutput): void { ... }
+```
+
+## No non-null assertions without a comment
+
+```typescript
+// ❌
+const block = response.content.find(b => b.type === 'tool_use')!;
+
+// ✅
+const block = response.content.find(b => b.type === 'tool_use');
+if (!block || block.type !== 'tool_use') throw new Error('No tool_use block');
+```
+
+## External data always goes through Zod
+
+```typescript
+// ❌ — LLM output is unknown
+return toolBlock.input as ParserOutput;
+
+// ✅
+return ParserOutputSchema.parse(toolBlock.input);
+```
+
+## Error handling in async functions
+
+```typescript
+// ❌ — swallowed error
+try { await doThing(); } catch {}
+
+// ✅
+try {
+  await doThing();
+} catch (err) {
+  throw new Error(`doThing failed: ${err instanceof Error ? err.message : String(err)}`);
+}
+```
+
+## Environment variables
+
+Read once at module level; never inline `process.env.X` in business logic:
+
+```typescript
+// ✅ — in llm.ts
+const MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-opus-4-5';
+
+// ❌ — scattered reads
+const res = await client.messages.create({ model: process.env.ANTHROPIC_MODEL ?? 'claude-opus-4-5' });
+```
